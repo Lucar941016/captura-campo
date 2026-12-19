@@ -107,13 +107,13 @@ header .quien button{min-height:32px;padding:2px 10px;font-size:12px;background:
 </style>
 <section aria-labelledby="h4s">
   <h2 id="h4s">3 · Enviar</h2>
-  <p class="nota" style="margin:0" id="nombre-zip">Se genera el subinforme (datos + fotos) en un ZIP y un PDF de consulta, para compartir desde el celular.</p>
+  <p class="nota" style="margin:0" id="nombre-zip">Se genera un solo PDF con las fotos marcadas. Lleva por dentro los datos y las fotos originales, y es el archivo que se importa en la plataforma.</p>
   <p class="err" id="faltan" role="alert"></p>
   <button type="button" class="pri" id="b-generar">Generar subinforme</button>
   <div class="listo oculto" id="listo" aria-live="polite">
     <b id="listo-t"></b>
     <button type="button" class="pri" id="b-compartir">Compartir (WhatsApp o correo)</button>
-    <div class="dos"><button type="button" id="b-zip">Guardar ZIP</button><button type="button" id="b-pdf">Guardar PDF</button></div>
+    <button type="button" id="b-pdf">Guardar PDF en el celular</button>
     <span class="nota" id="listo-nota"></span>
     <button type="button" class="osc" id="b-nuevo">Empezar otra llanta</button>
   </div>
@@ -417,7 +417,7 @@ const WIN = { "—": 0x97, "–": 0x96, "‘": 0x91, "’": 0x92, "“": 0x93, "
 function latin(s) { const o = []; for (const ch of String(s)) { const c = ch.codePointAt(0); o.push(WIN[ch] || (c < 256 ? c : 63)); } return o; }
 function pdfTexto(s) { return latin(s).map((c) => (c === 40 || c === 41 || c === 92 ? "\\" + String.fromCharCode(c) : c < 32 || c > 126 ? "\\" + c.toString(8).padStart(3, "0") : String.fromCharCode(c))).join(""); }
 function partir(t, max) { const out = []; for (const par of String(t).split(/\n/)) { let l = ""; for (const w of par.split(/\s+/)) { if ((l + " " + w).trim().length > max) { if (l) out.push(l); l = w; } else l = (l + " " + w).trim(); } out.push(l); } return out; }
-function hacerPdf(info, imgs) {
+function hacerPdf(info, imgs, adjunto) {
   const W = 595, H = 842, M = 40, objs = [], ascii = (s) => new TextEncoder().encode(s);
   const nuevo = (partes) => (objs.push(partes), objs.length);
   const cat = nuevo(null), pags = nuevo(null), f1 = nuevo([ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")]),
@@ -450,7 +450,15 @@ function hacerPdf(info, imgs) {
     const s = ascii(o.join("\n")), cont = nuevo([ascii(`<< /Length ${s.length} >>\nstream\n`), s, ascii("\nendstream")]);
     return nuevo([ascii(`<< /Type /Page /Parent ${pags} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> /XObject << ${xo} >> >> /Contents ${cont} 0 R >>`)]);
   });
-  objs[cat - 1] = [ascii(`<< /Type /Catalog /Pages ${pags} 0 R >>`)];
+  // Paquete del subinforme (datos + fotos originales y marcadas) adjunto dentro del PDF: la plataforma lo lee de aquí.
+  let nombres = "";
+  if (adjunto) {
+    const n = adjunto.bytes.length;
+    const ef = nuevo([ascii(`<< /Type /EmbeddedFile /Subtype /application#2Fzip /Params << /Size ${n} >> /Length ${n} >>\nstream\n`), adjunto.bytes, ascii("\nendstream")]);
+    const fs = nuevo([ascii(`<< /Type /Filespec /F (${adjunto.nombre}) /UF (${adjunto.nombre}) /AFRelationship /Data /Desc (Paquete del subinforme para la plataforma) /EF << /F ${ef} 0 R >> >>`)]);
+    nombres = ` /Names << /EmbeddedFiles << /Names [(${adjunto.nombre}) ${fs} 0 R] >> >>`;
+  }
+  objs[cat - 1] = [ascii(`<< /Type /Catalog /Pages ${pags} 0 R${nombres} >>`)];
   objs[pags - 1] = [ascii(`<< /Type /Pages /Kids [${pagIds.map((i) => i + " 0 R").join(" ")}] /Count ${pagIds.length} >>`)];
   const out = [ascii("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n")], offs = []; let pos = out[0].length;
   objs.forEach((partes, i) => { offs.push(pos); const cab = ascii(`${i + 1} 0 obj\n`), pie = ascii("\nendobj\n"); out.push(cab, ...partes, pie); pos += cab.length + pie.length + partes.reduce((s, p) => s + p.length, 0); });
@@ -490,12 +498,12 @@ $("b-generar").onclick = async () => {
     delete sub.datos.firma;
     archivos.unshift({ nombre: "subinforme.json", datos: new TextEncoder().encode(JSON.stringify(sub, null, 1)) });
     const filas = [["Llanta", datos.llanta], ["Placa", datos.placa], ["DOT", datos.dot], ["Técnico", tecnico()], ["Empresa · punto", lugar()]];
-    const pdf = hacerPdf({ id, generado: fmtFecha(ahora), filas, obs: datos.observaciones }, imgsPdf);
-    archivos.push({ nombre: `${id}.pdf`, datos: new Uint8Array(await pdf.arrayBuffer()) });
     const z = zip(archivos);
-    ultimo = { id, creado: ahora, llanta: datos.llanta, placa: datos.placa, zip: z, pdf, compartido: false };
+    const pdf = hacerPdf({ id, generado: fmtFecha(ahora), filas, obs: datos.observaciones }, imgsPdf,
+      { nombre: `${id}.zip`, bytes: new Uint8Array(await z.arrayBuffer()) });
+    ultimo = { id, creado: ahora, llanta: datos.llanta, placa: datos.placa, pdf, v: 2, compartido: false };
     await idb("salida", "readwrite", (s) => s.put(ultimo, id));
-    $("listo-t").textContent = `${id}.zip listo · ${(z.size / 1048576).toFixed(1)} MB · ${fotos.length} fotos`;
+    $("listo-t").textContent = `${id}.pdf listo · ${(pdf.size / 1048576).toFixed(1)} MB · ${fotos.length} fotos`;
     $("listo").classList.remove("oculto"); $("listo-nota").textContent = "";
     pintarSalida();
   } catch (e) { $("faltan").textContent = "No se pudo generar: " + e.message; }
@@ -514,20 +522,21 @@ async function guardar(nombre, blob) {
   catch { return "No se pudo guardar el archivo."; }
 }
 async function compartir(s) {
-  const files = [new File([s.zip], `${s.id}.zip`, { type: "application/zip" }), new File([s.pdf], `${s.id}.pdf`, { type: "application/pdf" })];
-  const msg = `Subinforme ${s.id} · llanta ${s.llanta} · placa ${s.placa}`;
+  // Se comparte un solo PDF: WhatsApp, correo y Chrome lo aceptan (Chrome no deja compartir ZIP).
+  // Subinformes generados con la versión anterior (sin el paquete dentro del PDF): se guarda el ZIP como antes.
+  if (s.v !== 2 && s.zip) return (await guardar(`${s.id}.zip`, s.zip)) + " Adjunte el ZIP en WhatsApp o en el correo.";
+  const files = [new File([s.pdf], `${s.id}.pdf`, { type: "application/pdf" })];
   try {
     if (navigator.canShare && navigator.canShare({ files })) {
-      await navigator.share({ files, title: msg, text: msg + ". Importar en la plataforma de prorrateos." });
+      await navigator.share({ files, title: `Subinforme ${s.id}` });
       s.compartido = true; await idb("salida", "readwrite", (st) => st.put(s, s.id)); pintarSalida();
       return "Compartido.";
     }
   } catch (e) { if (e && e.name === "AbortError") return "Se canceló el envío."; }
-  const r = await guardar(`${s.id}.zip`, s.zip);
-  return r + " Este navegador no comparte archivos directo: adjunte el ZIP en WhatsApp o en el correo.";
+  const r = await guardar(`${s.id}.pdf`, s.pdf);
+  return r + " Este navegador no comparte archivos directo: adjunte el PDF en WhatsApp o en el correo.";
 }
 $("b-compartir").onclick = async () => ultimo && ($("listo-nota").textContent = await compartir(ultimo));
-$("b-zip").onclick = async () => ultimo && ($("listo-nota").textContent = await guardar(`${ultimo.id}.zip`, ultimo.zip));
 $("b-pdf").onclick = async () => ultimo && ($("listo-nota").textContent = await guardar(`${ultimo.id}.pdf`, ultimo.pdf));
 $("b-nuevo").onclick = () => {
   CAMPOS.forEach((k) => ($(k).value = "")); fotos = []; pintarTecnicos(); ultimo = null;
