@@ -68,8 +68,11 @@ header .quien button{min-height:32px;padding:2px 10px;font-size:12px;background:
 <section id="s-perfil" class="oculto" aria-labelledby="h-perfil">
   <h2 id="h-perfil">Punto de servicio de este celular</h2>
   <p class="nota" style="margin:0">Se configura una sola vez. Varios técnicos pueden usar el mismo celular: cada uno se elige al registrar la llanta.</p>
-  <label>Empresa<input id="p-empresa" autocomplete="organization" placeholder="Automundial, o el nombre del aliado"></label>
-  <label>Punto de servicio o sede<input id="p-punto" placeholder="CDS Tocancipá"></label>
+  <label>Empresa<select id="p-empresa"><option value="">Elija la empresa</option></select></label>
+  <label id="l-punto-lista" class="oculto">Punto de servicio o sede<select id="p-punto-lista"></select></label>
+  <label id="l-punto-texto" class="oculto">Nombre del aliado o del negocio
+    <span class="nota" style="font-weight:400">Escríbalo completo, tal como se llama el negocio.</span>
+    <input id="p-punto-texto" autocomplete="organization" placeholder="Escriba aquí el nombre del aliado"></label>
   <button type="button" class="osc" id="b-guardar-perfil">Guardar</button>
   <p class="err" id="err-perfil" role="alert"></p>
 </section>
@@ -88,10 +91,11 @@ header .quien button{min-height:32px;padding:2px 10px;font-size:12px;background:
 </section>
 
 <section aria-labelledby="h2s">
-  <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="h2s">2 · Fotos</h2><span style="font-size:14px;font-weight:700" id="cuenta-fotos">0 de 5</span></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="h2s">2 · Fotos</h2><span style="font-size:14px;font-weight:700" id="cuenta-fotos">0 de 4</span></div>
   <div class="fotos" id="fotos"></div>
   <input type="file" accept="image/*" capture="environment" id="in-foto" class="oculto">
-  <p class="nota" style="margin:0">Cada foto recibe marca de agua con llanta, placa, fecha y hora de captura, técnico, empresa y punto de servicio. La original se guarda sin cambios. Si la foto sale borrosa u oscura, se avisa para repetirla.</p>
+  <input type="file" accept="image/*" id="in-galeria" class="oculto">
+  <p class="nota" style="margin:0">Las fotos se toman con la cámara o se eligen de la galería. Cada una recibe marca de agua con llanta, placa, fecha y hora de captura, técnico, empresa y punto de servicio; las de galería quedan identificadas como tales. La original se guarda sin cambios. Si la foto sale borrosa u oscura, se avisa para repetirla.</p>
   <label>Observaciones <span class="nota" style="font-weight:400">(opcional)</span><textarea id="d-observaciones" rows="2"></textarea></label>
 </section>
 
@@ -128,14 +132,13 @@ header .quien button{min-height:32px;padding:2px 10px;font-size:12px;background:
 const $ = (i) => document.getElementById(i);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const GUIA = [
-  { tipo: "llanta_completa", nombre: "Llanta completa con número", oblig: true },
-  { tipo: "dot", nombre: "DOT legible", oblig: false },
-  { tipo: "dano_cerca", nombre: "Daño de cerca", oblig: true },
-  { tipo: "dano_referencia", nombre: "Daño con referencia de tamaño", oblig: false },
-  { tipo: "profundidad", nombre: "Medición de profundidad", oblig: false },
+  { tipo: "dano", nombre: "Daño de la llanta, que se vea con claridad", oblig: true },
+  { tipo: "numero_marcacion", nombre: "Número de quemado o de marcación", oblig: true },
+  { tipo: "dot", nombre: "DOT", oblig: true },
+  { tipo: "parte_interna", nombre: "Parte interna: condición o parches (opcional)", oblig: false },
 ];
 const CAMPOS = ["d-tecnico", "d-llanta", "d-placa", "d-dot", "d-observaciones"];
-let perfil = null, fotos = [], ultimo = null, slotPendiente = null;
+let perfil = null, fotos = [], ultimo = null, slotPendiente = null, origenPendiente = "Cámara";
 
 /* ---------- almacenamiento local (puede no existir: todo funciona en memoria) ---------- */
 let dbp = null;
@@ -160,18 +163,47 @@ async function idb(store, modo, fn) {
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 /* ---------- punto de servicio (una vez por celular) y técnicos (uno por registro) ---------- */
+// Empresas y puntos de servicio (en orden alfabético). «Aliado» escribe el nombre de su negocio.
+const PUNTOS = {
+  "Aliado": null,
+  "Automundial": ["CDS Bogotá", "CDS Cartagena", "CDS Dos Quebradas", "CDS Duitama", "CDS Galapa", "CDS Girón", "CDS Jumbo", "CDS Palermo", "CDS Sabaneta", "CDS Yopal"],
+  "G3": ["Autollantas Nutibara", "Garcillantas Barranquilla", "Garcillantas Bucaramanga"],
+};
+const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^cds\s+/, "").trim();
+// Ajusta un punto guardado antes (texto libre) a la lista oficial; si no corresponde, hay que volver a elegirlo.
+function normalizarPerfil(p) {
+  if (!p || !(p.empresa in PUNTOS)) return null;
+  const lista = PUNTOS[p.empresa];
+  if (!lista) return p.punto && p.punto.trim().length >= 3 ? { empresa: "Aliado", punto: p.punto.trim() } : null;
+  const ok = lista.find((x) => sinTilde(x) === sinTilde(p.punto));
+  return ok ? { empresa: p.empresa, punto: ok } : null;
+}
+$("p-empresa").innerHTML += Object.keys(PUNTOS).map((e) => `<option>${esc(e)}</option>`).join("");
+function pintarPuntos(valor) {
+  const e = $("p-empresa").value, lista = PUNTOS[e];
+  $("l-punto-lista").classList.toggle("oculto", !lista);
+  $("l-punto-texto").classList.toggle("oculto", e !== "Aliado");
+  if (lista) $("p-punto-lista").innerHTML = `<option value="">Elija el punto de servicio</option>` + lista.map((x) => `<option${x === valor ? " selected" : ""}>${esc(x)}</option>`).join("");
+  if (e === "Aliado") $("p-punto-texto").value = valor || "";
+}
+$("p-empresa").onchange = () => { pintarPuntos(""); $("err-perfil").textContent = ""; };
 const lugar = () => (perfil ? [perfil.empresa, perfil.punto].filter(Boolean).join(" · ") : "");
 const tecnico = () => $("d-tecnico").value.trim().replace(/\s+/g, " ");
 const firma = () => [tecnico() || "Técnico sin indicar", lugar()].filter(Boolean).join(" · ");
 function pintarPerfil() { $("quien").textContent = perfil ? lugar() : "Punto de servicio sin configurar"; }
 $("b-perfil").onclick = () => {
   $("s-perfil").classList.remove("oculto");
-  if (perfil) { $("p-empresa").value = perfil.empresa || ""; $("p-punto").value = perfil.punto || ""; }
+  $("p-empresa").value = perfil?.empresa || "";
+  pintarPuntos(perfil?.punto || "");
   $("p-empresa").focus();
 };
 $("b-guardar-perfil").onclick = () => {
-  const p = { empresa: $("p-empresa").value.trim(), punto: $("p-punto").value.trim() };
-  if (!p.empresa) return ($("err-perfil").textContent = "Escriba la empresa.");
+  const empresa = $("p-empresa").value;
+  if (!empresa) return ($("err-perfil").textContent = "Elija la empresa.");
+  const punto = PUNTOS[empresa] ? $("p-punto-lista").value : $("p-punto-texto").value.trim().replace(/\s+/g, " ");
+  if (PUNTOS[empresa] && !punto) return ($("err-perfil").textContent = "Elija el punto de servicio.");
+  if (!PUNTOS[empresa] && punto.length < 3) return ($("err-perfil").textContent = "Escriba el nombre del aliado o del negocio.");
+  const p = { empresa, punto };
   perfil = p; ls.set("punto", p); $("err-perfil").textContent = ""; $("s-perfil").classList.add("oculto"); pintarPerfil();
 };
 function pintarTecnicos() {
@@ -233,7 +265,7 @@ async function marcar(f, datos) {
   x.fillStyle = "rgba(10,25,47,0.65)"; x.fillRect(0, h - alto, w, alto);
   x.textBaseline = "top";
   const t1 = `LLANTA ${datos.llanta || "—"}  ·  ${datos.placa || "—"}`;
-  const t2 = `Captura ${fmtFecha(f.captura)}  ·  ${datos.firma}`;
+  const t2 = `Captura ${fmtFecha(f.captura)}${f.origen === "Galería" ? " (galería)" : ""}  ·  ${datos.firma}`;
   const ajusta = (t, peso, tam) => { let s = tam; x.font = `${peso} ${s}px Inter, "Segoe UI", Arial, sans-serif`; while (x.measureText(t).width > w - 2 * m && s > 9) { s--; x.font = `${peso} ${s}px Inter, "Segoe UI", Arial, sans-serif`; } };
   ajusta(t1, 700, Math.round(alto * 0.36)); x.fillStyle = "#fff"; x.fillText(t1, m, h - alto + Math.round(alto * 0.12));
   ajusta(t2, 400, Math.round(alto * 0.26)); x.fillStyle = "#DCE8F0"; x.fillText(t2, m, h - alto + Math.round(alto * 0.58));
@@ -249,46 +281,87 @@ function pintarFotos() {
       ${f ? `<img src="${f.thumb}" alt="">` : ""}<span class="pie"><em>${esc(est)}</em>${esc(s.nombre)}</span></button>`;
   };
   $("fotos").innerHTML = guiadas.map(celda).join("") + extra.map(celda).join("") +
-    `<button type="button" class="foto nueva" data-slot="nueva">Agregar otra foto</button>`;
+    `<button type="button" class="foto nueva" data-slot="nueva">Otra foto (opcional)</button>`;
   $("fotos").querySelectorAll("button").forEach((b) => (b.onclick = () => tomar(b.dataset.slot)));
   $("cuenta-fotos").textContent = `${guiadas.filter((g) => g.f).length} de ${GUIA.length}${extra.length ? ` + ${extra.length}` : ""}`;
 }
-function tomar(slot) {
-  const f = fotos.find((x) => String(x.slot) === slot);
-  if (f) return accionesFoto(f);
-  slotPendiente = slot === "nueva" ? Math.max(GUIA.length - 1, ...fotos.map((x) => x.slot)) + 1 : Number(slot);
-  $("in-foto").value = ""; $("in-foto").click();
+// Cámara o galería: los botones abren el selector directamente desde el toque (lo exigen los celulares).
+function abrirSelector(slot, origen) {
+  slotPendiente = slot; origenPendiente = origen;
+  const inp = $(origen === "Galería" ? "in-galeria" : "in-foto"); inp.value = ""; inp.click();
 }
-function accionesFoto(f) {
+function menuFoto(titulo, f, slot) {
   const d = document.createElement("dialog");
-  d.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:10px;min-width:260px">
-    <b>${esc(f.nombre)}</b>${f.calidad?.aviso ? `<span class="err">${esc(f.calidad.aviso)}: conviene repetirla.</span>` : ""}
-    <img src="${f.thumb}" alt="" style="width:100%;border-radius:8px">
-    <button value="repetir" class="osc">Repetir foto</button><button value="quitar">Quitar</button><button value="">Dejar así</button></form>`;
+  d.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;min-width:260px">
+    <b>${esc(titulo)}</b>${f?.calidad?.aviso ? `<span class="err">${esc(f.calidad.aviso)}: conviene repetirla.</span>` : ""}
+    ${f ? `<img src="${f.thumb}" alt="" style="width:100%;border-radius:8px"><span class="nota">${f.origen === "Galería" ? "De la galería" : "Tomada con la cámara"} · captura ${esc(fmtFecha(f.captura))}</span>` : ""}
+    <button type="button" class="osc" data-a="camara">${f ? "Repetir con la cámara" : "Tomar foto con la cámara"}</button>
+    <button type="button" class="osc" data-a="galeria">${f ? "Cambiar por una de la galería" : "Elegir de la galería"}</button>
+    ${f ? `<button type="button" data-a="quitar">Quitar</button>` : ""}
+    <button type="button" data-a="">${f ? "Dejar así" : "Cancelar"}</button></div>`;
   d.style.cssText = "border:0;border-radius:14px;padding:16px;max-width:92vw;background:var(--card);color:var(--ink)";
   document.body.append(d);
-  d.onclose = () => {
-    if (d.returnValue === "repetir") { slotPendiente = f.slot; $("in-foto").value = ""; $("in-foto").click(); }
-    if (d.returnValue === "quitar") { fotos = fotos.filter((x) => x !== f); pintarFotos(); guardarBorrador(); }
-    d.remove();
-  };
+  d.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    d.close(); d.remove();
+    if (b.dataset.a === "camara") abrirSelector(slot, "Cámara");
+    if (b.dataset.a === "galeria") abrirSelector(slot, "Galería");
+    if (b.dataset.a === "quitar") { fotos = fotos.filter((x) => x !== f); pintarFotos(); guardarBorrador(); }
+  }));
+  d.addEventListener("cancel", () => d.remove());
   d.showModal();
 }
-$("in-foto").onchange = async () => {
-  const file = $("in-foto").files[0]; if (!file) return;
+function tomar(slot) {
+  const f = fotos.find((x) => String(x.slot) === slot);
+  if (f) return menuFoto(f.nombre, f, f.slot);
+  const n = slot === "nueva" ? Math.max(GUIA.length - 1, ...fotos.map((x) => x.slot)) + 1 : Number(slot);
+  menuFoto(GUIA[n] ? GUIA[n].nombre : "Otra foto (opcional)", null, n);
+}
+const accionesFoto = (f) => menuFoto(f.nombre, f, f.slot);
+// Fecha real de la foto: la que guarda la cámara dentro del archivo (EXIF). Si no la trae, la del archivo.
+async function fechaExif(file) {
+  try {
+    const b = new DataView(await file.slice(0, 262144).arrayBuffer());
+    if (b.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 4 < b.byteLength) {
+      const marca = b.getUint16(o), largo = b.getUint16(o + 2);
+      if (marca === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = b.getUint16(t) === 0x4949, u16 = (p) => b.getUint16(t + p, le), u32 = (p) => b.getUint32(t + p, le);
+        const leer = (ifd, tag) => {
+          const n = u16(ifd);
+          for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return u32(e + 8); }
+          return null;
+        };
+        const texto = (p) => p === null ? null : String.fromCharCode(...new Uint8Array(b.buffer, t + p, 19));
+        const ifd0 = u32(4), exif = leer(ifd0, 0x8769);
+        const v = (exif !== null && texto(leer(exif, 0x9003))) || texto(leer(ifd0, 0x0132));
+        const m = v && v.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+        return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : null;
+      }
+      if ((marca & 0xFF00) !== 0xFF00) break;
+      o += 2 + largo;
+    }
+  } catch {}
+  return null;
+}
+async function procesarFoto(file, origen) {
+  if (!file) return;
   const slot = slotPendiente;
   try {
     const img = await cargarImagen(file);
     const g = GUIA[slot];
-    const n = fotos.filter((x) => x.slot >= GUIA.length).length + 1;
+    const exif = await fechaExif(file);
     const f = { slot, tipo: g ? g.tipo : "adicional", nombre: g ? g.nombre : `Foto adicional ${slot - GUIA.length + 1}`,
-      orig: file, ext: (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg"), captura: file.lastModified || Date.now(),
+      orig: file, ext: (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg"), origen,
+      captura: exif || file.lastModified || Date.now(), fecha_fuente: exif ? "EXIF" : "archivo",
       calidad: calidad(img), thumb: await miniatura(img) };
     fotos = fotos.filter((x) => x.slot !== slot).concat(f).sort((a, b) => a.slot - b.slot);
     pintarFotos(); guardarBorrador();
     if (f.calidad.aviso) accionesFoto(f);
   } catch (e) { $("faltan").textContent = "No se pudo leer la foto: " + e.message; }
-};
+}
+$("in-foto").onchange = () => procesarFoto($("in-foto").files[0], "Cámara");
+$("in-galeria").onchange = () => procesarFoto($("in-galeria").files[0], "Galería");
 
 /* ---------- borrador ---------- */
 let tBorr = null;
@@ -409,8 +482,8 @@ $("b-generar").onclick = async () => {
       const mk = await marcar(fo, datos), mku = new Uint8Array(await mk.blob.arrayBuffer());
       archivos.push({ nombre: `fotos/original/${base}.${fo.ext}`, datos: orig }, { nombre: `fotos/marcada/${base}.jpg`, datos: mku });
       meta.push({ n, tipo: fo.tipo, descripcion: fo.nombre, original: `fotos/original/${base}.${fo.ext}`, marcada: `fotos/marcada/${base}.jpg`,
-        captura: isoLocal(fo.captura), tomada_por: tecnico(), sha256_original: await sha(orig), calidad: fo.calidad });
-      imgsPdf.push({ bytes: mku, w: mk.w, h: mk.h, desc: fo.nombre, captura: fmtFecha(fo.captura), quien: tecnico() });
+        captura: isoLocal(fo.captura), origen: fo.origen || "Cámara", fecha_fuente: fo.fecha_fuente || "archivo", tomada_por: tecnico(), sha256_original: await sha(orig), calidad: fo.calidad });
+      imgsPdf.push({ bytes: mku, w: mk.w, h: mk.h, desc: fo.nombre, captura: fmtFecha(fo.captura) + (fo.origen === "Galería" ? " (galería)" : ""), quien: tecnico() });
     }
     const sub = { formato: "subinforme-prorrateo", version: 1, id, creado: isoLocal(ahora), herramienta: "Captura de campo v1",
       capturo: { nombre: tecnico(), empresa: perfil.empresa || null, punto: perfil.punto || null }, datos, fotos: meta };
@@ -496,12 +569,12 @@ if (propia) {
 
 /* ---------- arranque ---------- */
 (async () => {
-  perfil = ls.get("punto"); pintarPerfil();
+  perfil = normalizarPerfil(ls.get("punto")); if (perfil) ls.set("punto", perfil); pintarPerfil();
   if (!perfil) $("b-perfil").onclick();
   const b = await idb("borrador", "readonly", (s) => s.get("actual"));
   if (b) {
     Object.entries(b.form || {}).forEach(([k, v]) => $(k) && v && !$(k).value && ($(k).value = v));
-    fotos = (b.fotos || []).filter((f) => f.orig);
+    fotos = (b.fotos || []).filter((f) => f.orig && (f.slot >= GUIA.length ? f.tipo === "adicional" : GUIA[f.slot].tipo === f.tipo));
   }
   pintarFotos(); pintarTecnicos(); pintarSalida();
 })();
