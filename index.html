@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Captura campo">
+<link rel="apple-touch-icon" href="icono-192.png">
+<title>Captura de campo · Prorrateos</title>
+<meta name="claude:search" content="Herramienta de campo para celular que registra una llanta dañada: número y placa, y fotos guiadas con marca de agua y trazabilidad. Genera un subinforme en ZIP con un PDF de consulta para enviarlo al supervisor por WhatsApp o correo. Formulario móvil tipo app de inspección que funciona sin señal una vez abierto.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F6F9,#0E1626);--card:light-dark(#fff,#16213A);--ink:light-dark(#14213D,#E8EDF5);--mut:light-dark(#4F5E77,#A9B5C8);--line:light-dark(#C5CDDA,#34435F);--soft:light-dark(#E1E6EE,#26334D);--navy:#14213D;--verde:#12A37A;--verdeo:light-dark(#0B7A5A,#4FD1A5);--ok:light-dark(#E7F6F0,#123A30);--warn:light-dark(#FFF4E0,#3A2D12);--warnink:light-dark(#8A5200,#F3C46B);--err:light-dark(#B42318,#FF8A80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Inter","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:560px;margin:0 auto;padding:14px 14px 40px;display:flex;flex-direction:column;gap:14px}
+section{background:var(--card);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+h2{margin:0;font-size:14px;color:var(--verdeo);font-weight:700}
+label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:5px}
+input,select,textarea{font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--verde);outline-offset:1px}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;cursor:pointer}
+button.pri{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:700}
+button.osc{background:var(--navy);border-color:var(--navy);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.nota{font-size:13px;color:var(--mut)}
+.err{color:var(--err);font-weight:600;font-size:14px}
+.oculto{display:none!important}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;padding:16px 18px 14px}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:560px;margin:0 auto}
+header b{font-size:18px}
+header .senal{font-size:12px;background:#2A3A5C;padding:4px 10px;border-radius:10px;white-space:nowrap}
+header .quien{font-size:13px;color:#C9D3E3;margin:6px auto 0;max-width:560px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header .quien button{min-height:32px;padding:2px 10px;font-size:12px;background:transparent;color:#fff;border-color:#4A5B7E}
+</style>
+<header>
+  <div class="top"><b>Captura de campo</b><span class="senal" id="senal">Con señal</span></div>
+  <div class="quien"><span id="quien">Sin registrar</span><button type="button" id="b-perfil">Cambiar</button></div>
+</header>
+<main>
+<section id="instalar" class="oculto" style="background:var(--ok)" aria-live="polite">
+  <b id="inst-t">Instale la herramienta en este celular</b>
+  <span class="nota" id="inst-txt" style="color:var(--ink)"></span>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="b-instalar">Instalar</button><button type="button" id="b-inst-no">Ahora no</button></div>
+</section>
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border-radius:20px;font-weight:500;padding:8px 13px}
+.chips button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+.fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.foto{position:relative;border-radius:11px;border:1px dashed #E0A63B;background:var(--warn);aspect-ratio:4/3;padding:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;text-align:left}
+.foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.foto .pie{position:relative;background:rgba(10,25,47,.78);color:#fff;padding:6px 8px;font-size:12.5px;line-height:1.3}
+.foto .pie em{font-style:normal;font-weight:700;color:#FFD58A;display:block}
+.foto.vacia .pie{background:transparent;color:var(--ink)}
+.foto.vacia .pie em{color:var(--warnink)}
+.foto.lista{border:1px solid #9ED9C3}
+.foto.aviso{border:2px solid #E0A63B}
+.foto.nueva{background:var(--navy);border:0;color:#fff;align-items:center;justify-content:center;font-weight:700}
+</style>
+<section id="s-perfil" class="oculto" aria-labelledby="h-perfil">
+  <h2 id="h-perfil">Punto de servicio de este celular</h2>
+  <p class="nota" style="margin:0">Se configura una sola vez. Varios técnicos pueden usar el mismo celular: cada uno se elige al registrar la llanta.</p>
+  <label>Empresa<input id="p-empresa" autocomplete="organization" placeholder="Automundial, o el nombre del aliado"></label>
+  <label>Punto de servicio o sede<input id="p-punto" placeholder="CDS Tocancipá"></label>
+  <button type="button" class="osc" id="b-guardar-perfil">Guardar</button>
+  <p class="err" id="err-perfil" role="alert"></p>
+</section>
+
+<style>.recientes{display:flex;flex-wrap:wrap;gap:8px}.recientes button{border-radius:20px;font-weight:500;padding:6px 12px;min-height:40px}.recientes button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}</style>
+<section aria-labelledby="h1s">
+  <h2 id="h1s">1 · Técnico y llanta</h2>
+  <label>Técnico que toma las fotos<input id="d-tecnico" autocomplete="off" list="lista-tecnicos" placeholder="Nombre y apellido"></label>
+  <datalist id="lista-tecnicos"></datalist>
+  <div class="recientes" id="recientes" role="group" aria-label="Técnicos recientes en este celular"></div>
+  <div class="dos">
+    <label>Número de llanta<input id="d-llanta" autocomplete="off" style="font-weight:700"></label>
+    <label>Placa<input id="d-placa" autocomplete="off" autocapitalize="characters"></label>
+  </div>
+  <label>DOT (semana y año, 4 dígitos)<input id="d-dot" inputmode="numeric" maxlength="4" placeholder="Ej.: 4824 = semana 48 de 2024" autocomplete="off"></label>
+</section>
+
+<section aria-labelledby="h2s">
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="h2s">2 · Fotos</h2><span style="font-size:14px;font-weight:700" id="cuenta-fotos">0 de 5</span></div>
+  <div class="fotos" id="fotos"></div>
+  <input type="file" accept="image/*" capture="environment" id="in-foto" class="oculto">
+  <p class="nota" style="margin:0">Cada foto recibe marca de agua con llanta, placa, fecha y hora de captura, técnico, empresa y punto de servicio. La original se guarda sin cambios. Si la foto sale borrosa u oscura, se avisa para repetirla.</p>
+  <label>Observaciones <span class="nota" style="font-weight:400">(opcional)</span><textarea id="d-observaciones" rows="2"></textarea></label>
+</section>
+
+<style>
+.salida{display:flex;flex-direction:column;gap:8px}
+.salida div{border:1px solid var(--soft);border-radius:10px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.salida b{font-size:14px}
+.listo{background:var(--ok);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+</style>
+<section aria-labelledby="h4s">
+  <h2 id="h4s">3 · Enviar</h2>
+  <p class="nota" style="margin:0" id="nombre-zip">Se genera el subinforme (datos + fotos) en un ZIP y un PDF de consulta, para compartir desde el celular.</p>
+  <p class="err" id="faltan" role="alert"></p>
+  <button type="button" class="pri" id="b-generar">Generar subinforme</button>
+  <div class="listo oculto" id="listo" aria-live="polite">
+    <b id="listo-t"></b>
+    <button type="button" class="pri" id="b-compartir">Compartir (WhatsApp o correo)</button>
+    <div class="dos"><button type="button" id="b-zip">Guardar ZIP</button><button type="button" id="b-pdf">Guardar PDF</button></div>
+    <span class="nota" id="listo-nota"></span>
+    <button type="button" class="osc" id="b-nuevo">Empezar otra llanta</button>
+  </div>
+  <p class="nota" style="margin:0">Sin señal: el subinforme queda en la bandeja de salida de este celular y se comparte cuando vuelva la conexión.</p>
+</section>
+
+<section aria-labelledby="h5s">
+  <h2 id="h5s">Bandeja de salida</h2>
+  <div class="salida" id="salida"><span class="nota">Vacía.</span></div>
+</section>
+</main>
+
+<script>
+{
+"use strict";
+const $ = (i) => document.getElementById(i);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const GUIA = [
+  { tipo: "llanta_completa", nombre: "Llanta completa con número", oblig: true },
+  { tipo: "dot", nombre: "DOT legible", oblig: false },
+  { tipo: "dano_cerca", nombre: "Daño de cerca", oblig: true },
+  { tipo: "dano_referencia", nombre: "Daño con referencia de tamaño", oblig: false },
+  { tipo: "profundidad", nombre: "Medición de profundidad", oblig: false },
+];
+const CAMPOS = ["d-tecnico", "d-llanta", "d-placa", "d-dot", "d-observaciones"];
+let perfil = null, fotos = [], ultimo = null, slotPendiente = null;
+
+/* ---------- almacenamiento local (puede no existir: todo funciona en memoria) ---------- */
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise((ok) => {
+    try {
+      const r = indexedDB.open("campo-prorrateos", 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore("borrador"); r.result.createObjectStore("salida"); };
+      r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+  return dbp;
+}
+async function idb(store, modo, fn) {
+  const d = await db(); if (!d) return null;
+  return new Promise((ok) => {
+    try { const tx = d.transaction(store, modo); const r = fn(tx.objectStore(store)); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => ok(null); }
+    catch { ok(null); }
+  });
+}
+const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+/* ---------- punto de servicio (una vez por celular) y técnicos (uno por registro) ---------- */
+const lugar = () => (perfil ? [perfil.empresa, perfil.punto].filter(Boolean).join(" · ") : "");
+const tecnico = () => $("d-tecnico").value.trim().replace(/\s+/g, " ");
+const firma = () => [tecnico() || "Técnico sin indicar", lugar()].filter(Boolean).join(" · ");
+function pintarPerfil() { $("quien").textContent = perfil ? lugar() : "Punto de servicio sin configurar"; }
+$("b-perfil").onclick = () => {
+  $("s-perfil").classList.remove("oculto");
+  if (perfil) { $("p-empresa").value = perfil.empresa || ""; $("p-punto").value = perfil.punto || ""; }
+  $("p-empresa").focus();
+};
+$("b-guardar-perfil").onclick = () => {
+  const p = { empresa: $("p-empresa").value.trim(), punto: $("p-punto").value.trim() };
+  if (!p.empresa) return ($("err-perfil").textContent = "Escriba la empresa.");
+  perfil = p; ls.set("punto", p); $("err-perfil").textContent = ""; $("s-perfil").classList.add("oculto"); pintarPerfil();
+};
+function pintarTecnicos() {
+  const lista = ls.get("tecnicos") || [], actual = tecnico().toLowerCase();
+  $("lista-tecnicos").innerHTML = lista.map((t) => `<option value="${esc(t)}">`).join("");
+  $("recientes").innerHTML = lista.slice(0, 8).map((t) => `<button type="button" aria-pressed="${t.toLowerCase() === actual}">${esc(t)}</button>`).join("");
+  $("recientes").querySelectorAll("button").forEach((b) => (b.onclick = () => { $("d-tecnico").value = b.textContent; pintarTecnicos(); guardarBorrador(); }));
+}
+function recordarTecnico(t) {
+  const lista = (ls.get("tecnicos") || []).filter((x) => x.toLowerCase() !== t.toLowerCase());
+  ls.set("tecnicos", [t, ...lista].slice(0, 15));
+}
+$("d-tecnico").addEventListener("input", pintarTecnicos);
+
+/* ---------- señal ---------- */
+const senal = () => ($("senal").textContent = navigator.onLine ? "Con señal" : "Sin señal");
+addEventListener("online", senal); addEventListener("offline", senal); senal();
+
+/* ---------- fotos ---------- */
+const fmtFecha = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, "0"); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const isoLocal = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+
+async function cargarImagen(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: "from-image" }); }
+  catch {
+    return new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error("No se pudo leer la imagen.")); i.src = URL.createObjectURL(blob); });
+  }
+}
+function calidad(img) {
+  const w = 320, h = Math.max(1, Math.round(img.height * w / img.width));
+  const c = new OffscreenCanvasOr(w, h), x = c.getContext("2d");
+  x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+  let s = 0;
+  for (let i = 0; i < w * h; i++) { g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; s += g[i]; }
+  const brillo = s / (w * h);
+  let m = 0, m2 = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
+    const i = y * w + xx, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+    m += l; m2 += l * l; n++;
+  }
+  const nitidez = n ? m2 / n - (m / n) ** 2 : 0;
+  const aviso = brillo < 45 ? "Foto oscura" : brillo > 238 ? "Foto sobreexpuesta" : nitidez < 30 ? "Foto posiblemente borrosa" : null;
+  return { brillo: Math.round(brillo), nitidez: Math.round(nitidez), aviso };
+}
+function OffscreenCanvasOr(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+async function miniatura(img) {
+  const w = 360, h = Math.round(img.height * w / img.width), c = OffscreenCanvasOr(w, h);
+  c.getContext("2d").drawImage(img, 0, 0, w, h);
+  return c.toDataURL("image/jpeg", 0.7);
+}
+// Marca de agua (misma franja que la plantilla del informe): llanta y placa; captura, quién y operación.
+async function marcar(f, datos) {
+  const img = await cargarImagen(f.orig);
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const w = Math.round(img.width * k), h = Math.round(img.height * k), c = OffscreenCanvasOr(w, h), x = c.getContext("2d");
+  x.drawImage(img, 0, 0, w, h);
+  const alto = Math.max(Math.round(h * 0.085), 60), m = Math.round(alto * 0.28);
+  x.fillStyle = "rgba(10,25,47,0.65)"; x.fillRect(0, h - alto, w, alto);
+  x.textBaseline = "top";
+  const t1 = `LLANTA ${datos.llanta || "—"}  ·  ${datos.placa || "—"}`;
+  const t2 = `Captura ${fmtFecha(f.captura)}  ·  ${datos.firma}`;
+  const ajusta = (t, peso, tam) => { let s = tam; x.font = `${peso} ${s}px Inter, "Segoe UI", Arial, sans-serif`; while (x.measureText(t).width > w - 2 * m && s > 9) { s--; x.font = `${peso} ${s}px Inter, "Segoe UI", Arial, sans-serif`; } };
+  ajusta(t1, 700, Math.round(alto * 0.36)); x.fillStyle = "#fff"; x.fillText(t1, m, h - alto + Math.round(alto * 0.12));
+  ajusta(t2, 400, Math.round(alto * 0.26)); x.fillStyle = "#DCE8F0"; x.fillText(t2, m, h - alto + Math.round(alto * 0.58));
+  const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+  return { blob, w, h };
+}
+function pintarFotos() {
+  const guiadas = GUIA.map((g, i) => ({ ...g, slot: i, f: fotos.find((x) => x.slot === i) }));
+  const extra = fotos.filter((x) => x.slot >= GUIA.length).map((f) => ({ tipo: "adicional", nombre: f.nombre, slot: f.slot, f }));
+  const celda = (s) => {
+    const f = s.f, est = !f ? (s.oblig ? "Obligatoria" : "Pendiente") : f.calidad?.aviso ? f.calidad.aviso + " · tocar para repetir" : "Lista";
+    return `<button type="button" class="foto ${!f ? "vacia" : f.calidad?.aviso ? "aviso" : "lista"}" data-slot="${s.slot}" aria-label="${esc(s.nombre)}: ${esc(est)}">
+      ${f ? `<img src="${f.thumb}" alt="">` : ""}<span class="pie"><em>${esc(est)}</em>${esc(s.nombre)}</span></button>`;
+  };
+  $("fotos").innerHTML = guiadas.map(celda).join("") + extra.map(celda).join("") +
+    `<button type="button" class="foto nueva" data-slot="nueva">Agregar otra foto</button>`;
+  $("fotos").querySelectorAll("button").forEach((b) => (b.onclick = () => tomar(b.dataset.slot)));
+  $("cuenta-fotos").textContent = `${guiadas.filter((g) => g.f).length} de ${GUIA.length}${extra.length ? ` + ${extra.length}` : ""}`;
+}
+function tomar(slot) {
+  const f = fotos.find((x) => String(x.slot) === slot);
+  if (f) return accionesFoto(f);
+  slotPendiente = slot === "nueva" ? Math.max(GUIA.length - 1, ...fotos.map((x) => x.slot)) + 1 : Number(slot);
+  $("in-foto").value = ""; $("in-foto").click();
+}
+function accionesFoto(f) {
+  const d = document.createElement("dialog");
+  d.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:10px;min-width:260px">
+    <b>${esc(f.nombre)}</b>${f.calidad?.aviso ? `<span class="err">${esc(f.calidad.aviso)}: conviene repetirla.</span>` : ""}
+    <img src="${f.thumb}" alt="" style="width:100%;border-radius:8px">
+    <button value="repetir" class="osc">Repetir foto</button><button value="quitar">Quitar</button><button value="">Dejar así</button></form>`;
+  d.style.cssText = "border:0;border-radius:14px;padding:16px;max-width:92vw;background:var(--card);color:var(--ink)";
+  document.body.append(d);
+  d.onclose = () => {
+    if (d.returnValue === "repetir") { slotPendiente = f.slot; $("in-foto").value = ""; $("in-foto").click(); }
+    if (d.returnValue === "quitar") { fotos = fotos.filter((x) => x !== f); pintarFotos(); guardarBorrador(); }
+    d.remove();
+  };
+  d.showModal();
+}
+$("in-foto").onchange = async () => {
+  const file = $("in-foto").files[0]; if (!file) return;
+  const slot = slotPendiente;
+  try {
+    const img = await cargarImagen(file);
+    const g = GUIA[slot];
+    const n = fotos.filter((x) => x.slot >= GUIA.length).length + 1;
+    const f = { slot, tipo: g ? g.tipo : "adicional", nombre: g ? g.nombre : `Foto adicional ${slot - GUIA.length + 1}`,
+      orig: file, ext: (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg"), captura: file.lastModified || Date.now(),
+      calidad: calidad(img), thumb: await miniatura(img) };
+    fotos = fotos.filter((x) => x.slot !== slot).concat(f).sort((a, b) => a.slot - b.slot);
+    pintarFotos(); guardarBorrador();
+    if (f.calidad.aviso) accionesFoto(f);
+  } catch (e) { $("faltan").textContent = "No se pudo leer la foto: " + e.message; }
+};
+
+/* ---------- borrador ---------- */
+let tBorr = null;
+function datosForm() { const o = {}; CAMPOS.forEach((k) => (o[k] = $(k).value)); return o; }
+function guardarBorrador() {
+  clearTimeout(tBorr);
+  tBorr = setTimeout(() => idb("borrador", "readwrite", (s) => s.put({ form: datosForm(), fotos: fotos.map(({ thumbUrl, ...f }) => f) }, "actual")), 400);
+}
+CAMPOS.forEach((k) => $(k).addEventListener("input", guardarBorrador));
+
+/* ---------- validación ---------- */
+const numero = (v) => { const s = String(v || "").trim().replace(",", "."); return s === "" ? null : Number(s); };
+function validar() {
+  const d = datosForm(), f = [];
+  if (!perfil) f.push("configurar el punto de servicio (botón Cambiar, arriba)");
+  if (tecnico().length < 3) f.push("nombre del técnico que toma las fotos");
+  if (!d["d-llanta"].trim()) f.push("número de llanta");
+  if (!d["d-placa"].trim()) f.push("placa");
+  const dot = d["d-dot"].trim(), sem = +dot.slice(0, 2), anio = 2000 + +dot.slice(2);
+  if (!/^\d{4}$/.test(dot)) f.push("DOT de 4 dígitos (semana y año, por ejemplo 4824)");
+  else if (sem < 1 || sem > 53) f.push("DOT con semana entre 01 y 53");
+  else if (anio > new Date().getFullYear()) f.push("DOT con un año que no sea futuro");
+  GUIA.forEach((g, i) => g.oblig && !fotos.some((x) => x.slot === i) && f.push(`foto «${g.nombre}»`));
+  return f;
+}
+
+/* ---------- ZIP (sin compresión: las fotos ya vienen comprimidas) ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(archivos) {
+  const enc = new TextEncoder(), partes = [], central = []; let off = 0;
+  const d = new Date(), t = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), f = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const a of archivos) {
+    const nom = enc.encode(a.nombre), c = crc32(a.datos), n = a.datos.length;
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, t, 2], [12, f, 2], [14, c, 4], [18, n, 4], [22, n, 4], [26, nom.length, 2], [28, 0, 2]]
+      .forEach(([o, v, s]) => (s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true)));
+    partes.push(new Uint8Array(h.buffer), nom, a.datos);
+    const ce = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, t, 2], [14, f, 2], [16, c, 4], [20, n, 4], [24, n, 4], [28, nom.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+      .forEach(([o, v, s]) => (s === 4 ? ce.setUint32(o, v, true) : ce.setUint16(o, v, true)));
+    central.push(new Uint8Array(ce.buffer), nom);
+    off += 30 + nom.length + n;
+  }
+  const tam = central.reduce((s, x) => s + x.length, 0), fin = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, archivos.length, 2], [10, archivos.length, 2], [12, tam, 4], [16, off, 4], [20, 0, 2]]
+    .forEach(([o, v, s]) => (s === 4 ? fin.setUint32(o, v, true) : fin.setUint16(o, v, true)));
+  return new Blob([...partes, ...central, new Uint8Array(fin.buffer)], { type: "application/zip" });
+}
+
+/* ---------- PDF de consulta (Helvetica, fotos JPEG directas) ---------- */
+const WIN = { "—": 0x97, "–": 0x96, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "…": 0x85, "€": 0x80 };
+function latin(s) { const o = []; for (const ch of String(s)) { const c = ch.codePointAt(0); o.push(WIN[ch] || (c < 256 ? c : 63)); } return o; }
+function pdfTexto(s) { return latin(s).map((c) => (c === 40 || c === 41 || c === 92 ? "\\" + String.fromCharCode(c) : c < 32 || c > 126 ? "\\" + c.toString(8).padStart(3, "0") : String.fromCharCode(c))).join(""); }
+function partir(t, max) { const out = []; for (const par of String(t).split(/\n/)) { let l = ""; for (const w of par.split(/\s+/)) { if ((l + " " + w).trim().length > max) { if (l) out.push(l); l = w; } else l = (l + " " + w).trim(); } out.push(l); } return out; }
+function hacerPdf(info, imgs) {
+  const W = 595, H = 842, M = 40, objs = [], ascii = (s) => new TextEncoder().encode(s);
+  const nuevo = (partes) => (objs.push(partes), objs.length);
+  const cat = nuevo(null), pags = nuevo(null), f1 = nuevo([ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")]),
+    f2 = nuevo([ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")]);
+  const imIds = imgs.map((im) => nuevo([ascii(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`), im.bytes, ascii("\nendstream")]));
+  const paginas = []; let ops = [], y = H - M;
+  const txt = (x, yy, s, tam = 10, neg = false, col = "0.08 0.13 0.24") => ops.push(`${col} rg BT /${neg ? "F2" : "F1"} ${tam} Tf ${x} ${yy} Td (${pdfTexto(s)}) Tj ET`);
+  const nuevaPag = () => { paginas.push(ops); ops = []; y = H - M; };
+  ops.push(`0.078 0.129 0.239 rg 0 ${H - 70} ${W} 70 re f`);
+  txt(M, H - 34, "Subinforme de campo · Prorrateo de llantas", 15, true, "1 1 1");
+  txt(M, H - 54, `${info.id}  ·  generado ${info.generado}`, 9.5, false, "0.85 0.89 0.94");
+  y = H - 96;
+  for (const [k, v] of info.filas) { if (v === "" || v == null) continue; txt(M, y, k, 9.5, false, "0.31 0.37 0.47"); txt(M + 150, y, String(v), 10, true); y -= 15; }
+  if (info.obs) { y -= 4; txt(M, y, "Observaciones", 9.5, false, "0.31 0.37 0.47"); y -= 14; for (const l of partir(info.obs, 95)) { txt(M, y, l, 10); y -= 13; } }
+  y -= 8; txt(M, y, `Evidencias fotográficas (${imgs.length})`, 11, true, "0.04 0.48 0.35"); y -= 12;
+  const cw = (W - 2 * M - 14) / 2, ch = 190;
+  imgs.forEach((im, i) => {
+    const col = i % 2;
+    if (col === 0 && y - ch - 26 < M) nuevaPag();
+    const k = Math.min(cw / im.w, ch / im.h), w = im.w * k, h = im.h * k, x = M + col * (cw + 14);
+    ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${(x + (cw - w) / 2).toFixed(2)} ${(y - ch + (ch - h)).toFixed(2)} cm /Im${i} Do Q`);
+    txt(x, y - ch - 12, `Foto ${i + 1}. ${im.desc}`, 8.5, true);
+    txt(x, y - ch - 23, `Captura ${im.captura} · ${im.quien}`, 7.5, false, "0.31 0.37 0.47");
+    if (col === 1 || i === imgs.length - 1) y -= ch + 34;
+  });
+  txt(M, 24, "Documento de consulta generado en el celular. El informe oficial lo emite el supervisor de Automundial.", 7.5, false, "0.31 0.37 0.47");
+  paginas.push(ops);
+  const xo = imIds.map((id, i) => `/Im${i} ${id} 0 R`).join(" ");
+  const pagIds = paginas.map((o) => {
+    const s = ascii(o.join("\n")), cont = nuevo([ascii(`<< /Length ${s.length} >>\nstream\n`), s, ascii("\nendstream")]);
+    return nuevo([ascii(`<< /Type /Page /Parent ${pags} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> /XObject << ${xo} >> >> /Contents ${cont} 0 R >>`)]);
+  });
+  objs[cat - 1] = [ascii(`<< /Type /Catalog /Pages ${pags} 0 R >>`)];
+  objs[pags - 1] = [ascii(`<< /Type /Pages /Kids [${pagIds.map((i) => i + " 0 R").join(" ")}] /Count ${pagIds.length} >>`)];
+  const out = [ascii("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n")], offs = []; let pos = out[0].length;
+  objs.forEach((partes, i) => { offs.push(pos); const cab = ascii(`${i + 1} 0 obj\n`), pie = ascii("\nendobj\n"); out.push(cab, ...partes, pie); pos += cab.length + pie.length + partes.reduce((s, p) => s + p.length, 0); });
+  const xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  out.push(ascii(xref + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${pos}\n%%EOF\n`));
+  return new Blob(out, { type: "application/pdf" });
+}
+
+/* ---------- generar el subinforme ---------- */
+const sha = async (u8) => { try { const h = await crypto.subtle.digest("SHA-256", u8); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); } catch { return null; } };
+const limpio = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "");
+$("b-generar").onclick = async () => {
+  const f = validar();
+  $("faltan").textContent = f.length ? "Falta: " + f.join(", ") + "." : "";
+  if (f.length) return;
+  const b = $("b-generar"); b.disabled = true; b.textContent = "Generando…";
+  try {
+    const d = datosForm(), ahora = Date.now(), p2 = (n) => String(n).padStart(2, "0"), t = new Date(ahora);
+    const id = `SC-${limpio(d["d-llanta"]).toUpperCase()}-${t.getFullYear()}${p2(t.getMonth() + 1)}${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}`;
+    const datos = { llanta: d["d-llanta"].trim().toUpperCase(), placa: d["d-placa"].replace(/\s/g, "").toUpperCase(),
+      dot: d["d-dot"].trim(), observaciones: d["d-observaciones"].trim(), firma: firma() };
+    recordarTecnico(tecnico());
+    const archivos = [], meta = [], imgsPdf = [];
+    let n = 0;
+    for (const fo of fotos) {
+      n++;
+      const base = `${p2(n)}_${fo.tipo}`;
+      const orig = new Uint8Array(await fo.orig.arrayBuffer());
+      const mk = await marcar(fo, datos), mku = new Uint8Array(await mk.blob.arrayBuffer());
+      archivos.push({ nombre: `fotos/original/${base}.${fo.ext}`, datos: orig }, { nombre: `fotos/marcada/${base}.jpg`, datos: mku });
+      meta.push({ n, tipo: fo.tipo, descripcion: fo.nombre, original: `fotos/original/${base}.${fo.ext}`, marcada: `fotos/marcada/${base}.jpg`,
+        captura: isoLocal(fo.captura), tomada_por: tecnico(), sha256_original: await sha(orig), calidad: fo.calidad });
+      imgsPdf.push({ bytes: mku, w: mk.w, h: mk.h, desc: fo.nombre, captura: fmtFecha(fo.captura), quien: tecnico() });
+    }
+    const sub = { formato: "subinforme-prorrateo", version: 1, id, creado: isoLocal(ahora), herramienta: "Captura de campo v1",
+      capturo: { nombre: tecnico(), empresa: perfil.empresa || null, punto: perfil.punto || null }, datos, fotos: meta };
+    delete sub.datos.firma;
+    archivos.unshift({ nombre: "subinforme.json", datos: new TextEncoder().encode(JSON.stringify(sub, null, 1)) });
+    const filas = [["Llanta", datos.llanta], ["Placa", datos.placa], ["DOT", datos.dot], ["Técnico", tecnico()], ["Empresa · punto", lugar()]];
+    const pdf = hacerPdf({ id, generado: fmtFecha(ahora), filas, obs: datos.observaciones }, imgsPdf);
+    archivos.push({ nombre: `${id}.pdf`, datos: new Uint8Array(await pdf.arrayBuffer()) });
+    const z = zip(archivos);
+    ultimo = { id, creado: ahora, llanta: datos.llanta, placa: datos.placa, zip: z, pdf, compartido: false };
+    await idb("salida", "readwrite", (s) => s.put(ultimo, id));
+    $("listo-t").textContent = `${id}.zip listo · ${(z.size / 1048576).toFixed(1)} MB · ${fotos.length} fotos`;
+    $("listo").classList.remove("oculto"); $("listo-nota").textContent = "";
+    pintarSalida();
+  } catch (e) { $("faltan").textContent = "No se pudo generar: " + e.message; }
+  b.disabled = false; b.textContent = "Generar subinforme";
+};
+
+/* ---------- compartir y guardar ---------- */
+let descargas;
+async function guardar(nombre, blob) {
+  if (descargas === undefined) descargas = window.claude?.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (descargas) {
+    try { await descargas.save({ filename: nombre, data: blob }); return "Guardado."; }
+    catch (e) { return e && e.code === "declined" ? "No se guardó." : "Este visor no permite guardar archivos: abra la herramienta en el navegador del celular."; }
+  }
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); return "Descargado en el celular."; }
+  catch { return "No se pudo guardar el archivo."; }
+}
+async function compartir(s) {
+  const files = [new File([s.zip], `${s.id}.zip`, { type: "application/zip" }), new File([s.pdf], `${s.id}.pdf`, { type: "application/pdf" })];
+  const msg = `Subinforme ${s.id} · llanta ${s.llanta} · placa ${s.placa}`;
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share({ files, title: msg, text: msg + ". Importar en la plataforma de prorrateos." });
+      s.compartido = true; await idb("salida", "readwrite", (st) => st.put(s, s.id)); pintarSalida();
+      return "Compartido.";
+    }
+  } catch (e) { if (e && e.name === "AbortError") return "Se canceló el envío."; }
+  const r = await guardar(`${s.id}.zip`, s.zip);
+  return r + " Este navegador no comparte archivos directo: adjunte el ZIP en WhatsApp o en el correo.";
+}
+$("b-compartir").onclick = async () => ultimo && ($("listo-nota").textContent = await compartir(ultimo));
+$("b-zip").onclick = async () => ultimo && ($("listo-nota").textContent = await guardar(`${ultimo.id}.zip`, ultimo.zip));
+$("b-pdf").onclick = async () => ultimo && ($("listo-nota").textContent = await guardar(`${ultimo.id}.pdf`, ultimo.pdf));
+$("b-nuevo").onclick = () => {
+  CAMPOS.forEach((k) => ($(k).value = "")); fotos = []; pintarTecnicos(); ultimo = null;
+  $("listo").classList.add("oculto"); pintarFotos(); idb("borrador", "readwrite", (s) => s.delete("actual"));
+  scrollTo({ top: 0 }); $("d-tecnico").focus();
+};
+async function pintarSalida() {
+  const lista = (await idb("salida", "readonly", (s) => s.getAll())) || (ultimo ? [ultimo] : []);
+  lista.sort((a, b) => b.creado - a.creado);
+  $("salida").innerHTML = lista.length ? lista.map((s) => `<div><span><b>${esc(s.id)}</b><br><span class="nota">${s.compartido ? "Compartido" : "Pendiente de enviar"} · ${esc(fmtFecha(s.creado))}</span></span>
+    <span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="c" data-id="${esc(s.id)}">Compartir</button><button type="button" data-a="b" data-id="${esc(s.id)}" aria-label="Borrar ${esc(s.id)}">Borrar</button></span></div>`).join("")
+    : `<span class="nota">Vacía.</span>`;
+  $("salida").querySelectorAll("button").forEach((b) => (b.onclick = async () => {
+    const s = lista.find((x) => x.id === b.dataset.id); if (!s) return;
+    if (b.dataset.a === "c") { b.textContent = "…"; const r = await compartir(s); b.textContent = "Compartir"; $("faltan").textContent = ""; b.closest("div").querySelector(".nota").textContent = r; }
+    else if (b.dataset.borrar) { await idb("salida", "readwrite", (st) => st.delete(s.id)); pintarSalida(); }
+    else { b.dataset.borrar = "1"; b.textContent = "Confirmar borrado"; }
+  }));
+}
+
+/* ---------- app instalable y sin señal (solo cuando está alojada en una dirección web propia) ---------- */
+const propia = location.protocol === "https:" && window.top === window && "serviceWorker" in navigator;
+if (propia) {
+  const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest"; document.head.append(l);
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  const instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  let evento = null;
+  const mostrar = (txt, boton) => {
+    if (instalada || ls.get("inst-no")) return;
+    $("inst-txt").textContent = txt; $("b-instalar").classList.toggle("oculto", !boton); $("instalar").classList.remove("oculto");
+  };
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evento = e; mostrar("Queda como un ícono en la pantalla de inicio y abre sin señal.", true); });
+  if (ios) mostrar("En Safari toque el botón Compartir (cuadro con flecha) y elija «Agregar a inicio». Queda como un ícono y abre sin señal.", false);
+  $("b-instalar").onclick = async () => { if (!evento) return; evento.prompt(); await evento.userChoice; evento = null; $("instalar").classList.add("oculto"); };
+  $("b-inst-no").onclick = () => { ls.set("inst-no", true); $("instalar").classList.add("oculto"); };
+  addEventListener("appinstalled", () => $("instalar").classList.add("oculto"));
+}
+
+/* ---------- arranque ---------- */
+(async () => {
+  perfil = ls.get("punto"); pintarPerfil();
+  if (!perfil) $("b-perfil").onclick();
+  const b = await idb("borrador", "readonly", (s) => s.get("actual"));
+  if (b) {
+    Object.entries(b.form || {}).forEach(([k, v]) => $(k) && v && !$(k).value && ($(k).value = v));
+    fotos = (b.fotos || []).filter((f) => f.orig);
+  }
+  pintarFotos(); pintarTecnicos(); pintarSalida();
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
