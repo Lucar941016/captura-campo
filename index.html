@@ -212,6 +212,23 @@ $("b-perfil").onclick = () => {
   pintarPuntos(perfil?.punto || "");
   $("p-empresa").focus();
 };
+// Lee el punto elegido en el formulario: {p} si está completo, {error} si falta algo.
+function puntoElegido() {
+  const empresa = $("p-empresa").value;
+  if (!empresa) return { error: "Elija la empresa." };
+  const punto = PUNTOS[empresa] ? $("p-punto-lista").value : $("p-punto-texto").value.trim().replace(/\s+/g, " ");
+  if (PUNTOS[empresa] && !punto) return { error: "Elija el punto de servicio." };
+  if (!PUNTOS[empresa] && punto.length < 3) return { error: "Escriba el nombre del aliado o del negocio." };
+  return { p: { empresa, punto } };
+}
+// Se guarda solo apenas la elección queda completa (no depende de tocar «Guardar»).
+function autoguardarPunto() {
+  const r = puntoElegido();
+  if (r.p) { perfil = r.p; ls.set("punto", r.p); $("err-perfil").textContent = ""; pintarPerfil(); }
+}
+$("p-punto-lista").addEventListener("change", autoguardarPunto);
+$("p-punto-texto").addEventListener("change", autoguardarPunto);
+$("p-empresa").addEventListener("change", autoguardarPunto);
 $("b-guardar-perfil").onclick = () => {
   const empresa = $("p-empresa").value;
   if (!empresa) return ($("err-perfil").textContent = "Elija la empresa.");
@@ -490,6 +507,12 @@ function hacerPdf(info, imgs, adjunto) {
 const sha = async (u8) => { try { const h = await crypto.subtle.digest("SHA-256", u8); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); } catch { return null; } };
 const limpio = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "");
 $("b-generar").onclick = async () => {
+  // Si el formulario del punto de servicio quedó abierto e incompleto, no se genera con el punto anterior.
+  if (!$("s-perfil").classList.contains("oculto")) {
+    const r = puntoElegido();
+    if (r.error) { $("err-perfil").textContent = r.error; $("faltan").textContent = "Falta terminar el punto de servicio (arriba)."; $("s-perfil").scrollIntoView({ behavior: "smooth" }); return; }
+    autoguardarPunto(); $("s-perfil").classList.add("oculto");
+  }
   const f = validar();
   $("faltan").textContent = f.length ? "Falta: " + f.join(", ") + "." : "";
   if (f.length) return;
